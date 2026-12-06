@@ -9020,12 +9020,7 @@ Status DBImpl::CommitFileIngestionHandles(
             std::max(max_assigned_seqno, job->MaxAssignedSequenceNumber());
       }
       if (max_assigned_seqno > 0) {
-        const SequenceNumber last_seqno = versions_->LastSequence();
-        if (max_assigned_seqno > last_seqno) {
-          versions_->SetLastAllocatedSequence(max_assigned_seqno);
-          versions_->SetLastPublishedSequence(max_assigned_seqno);
-          versions_->SetLastSequence(max_assigned_seqno);
-        }
+        versions_->AdvanceLastSequencesTo(max_assigned_seqno);
       }
       // An iterator whose Version predates the ingestion cannot see the
       // ingested files, whatever sequence number it reads at: files can get

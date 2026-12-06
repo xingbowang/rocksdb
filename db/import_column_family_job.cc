@@ -294,11 +294,7 @@ Status ImportColumnFamilyJob::Run() {
           edit_.AddFile(level, *file_meta);
           // If incoming sequence number is higher, update local sequence
           // number.
-          if (file_meta->fd.largest_seqno > versions_->LastSequence()) {
-            versions_->SetLastAllocatedSequence(file_meta->fd.largest_seqno);
-            versions_->SetLastPublishedSequence(file_meta->fd.largest_seqno);
-            versions_->SetLastSequence(file_meta->fd.largest_seqno);
-          }
+          versions_->AdvanceLastSequencesTo(file_meta->fd.largest_seqno);
         }
       }
     }

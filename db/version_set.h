@@ -1728,6 +1728,26 @@ class VersionSet {
     last_allocated_sequence_.store(s, std::memory_order_seq_cst);
   }
 
+  // Call this after files whose largest sequence number is `s` become part of
+  // the DB without a write. It moves the sequence counters forward so that
+  // LastSequence() is at or above `s`, and it never moves a counter
+  // backwards. With two_write_queues, the second write queue
+  // allocates and publishes sequence numbers without writing to the memtable,
+  // so the last allocated and last published sequence numbers can be above
+  // LastSequence(). When `s` is above LastSequence() but not above the last
+  // allocated sequence, only LastSequence() moves. The published sequence is
+  // never above both LastSequence() and the allocated sequence, so when `s` is
+  // above both, all three counters move forward.
+  void AdvanceLastSequencesTo(uint64_t s) {
+    if (s > std::max(LastSequence(), LastAllocatedSequence())) {
+      SetLastAllocatedSequence(s);
+      SetLastPublishedSequence(s);
+      SetLastSequence(s);
+    } else if (s > LastSequence()) {
+      SetLastSequence(s);
+    }
+  }
+
   // Note: memory_order_release must be sufficient
   uint64_t FetchAddLastAllocatedSequence(uint64_t s) {
     return last_allocated_sequence_.fetch_add(s, std::memory_order_seq_cst);

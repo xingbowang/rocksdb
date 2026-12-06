@@ -809,9 +809,17 @@ Status ExternalSstFileIngestionJob::Run() {
     // if the don't overlap with any ranges since we have snapshots
     force_global_seqno = db_snapshots_->AnySnapshotWhileNewBlocked();
   }
-  // It is safe to use this instead of LastAllocatedSequence since we are
-  // the only active writer, and hence they are equal
-  SequenceNumber last_seqno = versions_->LastSequence();
+  // The ingested files get sequence numbers after the newest one in use.
+  // With two_write_queues, the second write queue allocates and publishes
+  // sequence numbers that LastSequence() does not include, for example the
+  // commit markers of WritePrepared transactions. So LastSequence() can be
+  // below sequence numbers that snapshots already use. The last allocated
+  // sequence is the newest one in use, and this job holds both write queues,
+  // so no write can allocate a newer one while it runs. With one write queue,
+  // writes update only LastSequence(), so LastAllocatedSequence() can be
+  // lower. So take the larger of the two.
+  SequenceNumber last_seqno =
+      std::max(versions_->LastSequence(), versions_->LastAllocatedSequence());
   edit_.SetColumnFamily(cfd_->GetID());
 
   if (atomic_replace_range_.has_value()) {
