@@ -1239,7 +1239,7 @@ void ExternalSstFileIngestionJob::Cleanup(const Status& status) {
   if (!status.ok()) {
     // We failed to add the files to the database
     // remove all the files we copied
-    DeleteInternalFiles();
+    DeleteInternalFiles(/*files_to_keep=*/{});
     files_overlap_ = false;
   } else {
     if (atomic_replace_range_tombstone_.has_value()) {
@@ -1274,10 +1274,23 @@ void ExternalSstFileIngestionJob::Cleanup(const Status& status) {
   }
 }
 
-void ExternalSstFileIngestionJob::DeleteInternalFiles() {
+void ExternalSstFileIngestionJob::RollBack(
+    const UnorderedSet<uint64_t>& files_to_keep) {
+  DeleteInternalFiles(files_to_keep);
+  files_overlap_ = false;
+}
+
+void ExternalSstFileIngestionJob::DeleteInternalFiles(
+    const UnorderedSet<uint64_t>& files_to_keep) {
   IOOptions io_opts;
   for (IngestedFileInfo& f : files_to_ingest_) {
     if (f.internal_file_path.empty()) {
+      continue;
+    }
+    if (files_to_keep.count(f.fd.GetNumber()) > 0) {
+      ROCKS_LOG_INFO(db_options_.info_log,
+                     "AddFile() clean up keeps quarantined file %s",
+                     f.internal_file_path.c_str());
       continue;
     }
     Status s = fs_->DeleteFile(f.internal_file_path, io_opts, nullptr);

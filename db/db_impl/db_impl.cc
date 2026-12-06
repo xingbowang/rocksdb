@@ -8472,9 +8472,19 @@ FileIngestionHandleImpl::~FileIngestionHandleImpl() {
 void DBImpl::RollbackPreparedFileIngestion(FileIngestionHandleImpl* const h) {
   // Delete the staged internal files and release the reserved file numbers /
   // pending-output protection, leaving the DB unchanged.
-  const Status rollback_status = Status::Incomplete("file ingestion aborted");
+  //
+  // A commit whose MANIFEST write failed after the record reached the
+  // MANIFEST quarantines the new file numbers, because CURRENT can still name
+  // that MANIFEST and a reopen then needs the files. Keep those files. A purge
+  // with a full directory scan deletes them after a new MANIFEST is written.
+  UnorderedSet<uint64_t> quarantined_files;
+  {
+    InstrumentedMutexLock l(&mutex_);
+    const autovector<uint64_t>& files = error_handler_.GetFilesToQuarantine();
+    quarantined_files.insert(files.begin(), files.end());
+  }
   for (auto& job : h->jobs_) {
-    job->Cleanup(rollback_status);
+    job->RollBack(quarantined_files);
   }
   {
     InstrumentedMutexLock l(&mutex_);

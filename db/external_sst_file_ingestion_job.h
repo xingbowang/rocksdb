@@ -19,6 +19,7 @@
 #include "rocksdb/file_system.h"
 #include "rocksdb/sst_file_writer.h"
 #include "util/autovector.h"
+#include "util/hash_containers.h"
 
 namespace ROCKSDB_NAMESPACE {
 
@@ -347,6 +348,13 @@ class ExternalSstFileIngestionJob {
   // Cleanup after successful/failed job
   void Cleanup(const Status& status);
 
+  // Deletes the files that this job wrote into the DB directory, after the
+  // ingestion was aborted or its commit failed. Files whose numbers are in
+  // `files_to_keep` stay on disk. The caller passes the quarantined file
+  // numbers there: a failed MANIFEST write can leave the failed record in the
+  // MANIFEST that CURRENT names, so a reopen can still need those files.
+  void RollBack(const UnorderedSet<uint64_t>& files_to_keep);
+
   VersionEdit* edit() { return &edit_; }
 
   const autovector<IngestedFileInfo>& files_to_ingest() const {
@@ -508,8 +516,10 @@ class ExternalSstFileIngestionJob {
   // REQUIRES: Mutex held
   Status AddFileToReplace(int level, FileMetaData* file);
 
-  // Remove all the internal files created, called when ingestion job fails.
-  void DeleteInternalFiles();
+  // Remove the internal files created, except the files whose numbers are in
+  // `files_to_keep`. Called when the ingestion fails, is aborted, or its commit
+  // fails.
+  void DeleteInternalFiles(const UnorderedSet<uint64_t>& files_to_keep);
 
   SystemClock* clock_;
   FileSystemPtr fs_;
